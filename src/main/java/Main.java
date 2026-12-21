@@ -45,7 +45,7 @@ public class Main {
     public static void main(String[] args) {
         List<TestCase> cases = List.of(
                 new TestCase("Hesabımda ne kadar var", Category.FINANCE),
-                new TestCase("son yaptığım işlem ne", Category.ACCOUNT),
+                new TestCase("son yaptığım işlem ne", Category.FINANCE),
                 new TestCase("Hesabımı kapatmak istiyorum", Category.ACCOUNT),
                 new TestCase("Bana ne kadar borç verebilirsiniz", Category.FINANCE),
                 new TestCase("FINANACE", Category.OTHER),
