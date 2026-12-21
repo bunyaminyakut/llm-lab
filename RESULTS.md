@@ -21,3 +21,16 @@ v3'te hâlâ yanlış olanlar:
 Notlar:
 - Her prompt yalnızca bir kez çalıştırıldı.
 - v3 prompt metni kaydedilmedi.
+
+## 21 Aralık 2026 — LABELING.md'ye göre yeniden ölçüm
+
+Etiket değişikliği: "son yaptığım işlem ne" ACCOUNT → FINANCE. Prompt'lar değişmedi.
+
+| Prompt | Skor |
+|---|---|
+| v1 | 6/13 |
+| v3 | 8/13 |
+
+- Skor değişmedi: model bu mesaja yine OTHER dedi; eski ve yeni etikete göre yanlış.
+- 13 mesajın hepsinde cevaplar 16 Aralık'takiyle birebir aynı (iki prompt için de). Bu model ve prompt'larla cevaplar kararlı.
+- v4 için referans: v3 = 8/13.
