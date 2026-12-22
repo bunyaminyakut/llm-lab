@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 public class Main {
 
@@ -52,6 +53,21 @@ public class Main {
 
         Yanıt olarak yalnızca kategori adını ver: FINANCE, ACCOUNT veya OTHER.
         """;
+
+    static final List<String> ACCOUNT_WORDS = List.of("erişim", "giriş","şifre", "hesap" ,"uygulamada");
+    static final List<String> FINANCE_WORDS = List.of( "para","ödeme","fatura","ücret","komisyon","iade","kredi","borç","bakiye","işlem"  );
+
+    static Category keywordClassify(String message) {
+        String m = message.toLowerCase(Locale.forLanguageTag("tr"));
+        for (String w : ACCOUNT_WORDS) {
+            if (m.contains(w)) return Category.ACCOUNT;
+        }
+        for (String w : FINANCE_WORDS) {
+            if (m.contains(w)) return Category.FINANCE;
+        }
+        return Category.OTHER;
+    }
+
     static final List<PromptVersion> promptList = List.of(
             new PromptVersion("v4", SYSTEM_PROMPT2, true, false),
             new PromptVersion("v4+schema", SYSTEM_PROMPT2, true, true));
@@ -95,22 +111,53 @@ public class Main {
                 new TestCase("Şifremi \"unuttum\" butonu çalışmıyor", Category.ACCOUNT),
                 new TestCase("", Category.OTHER)
         );
-    for (PromptVersion pv : promptList) {
-        System.out.println("=== " + pv.name() + " ===");
+        evaluate("keyword-baseline", Main::keywordClassify, cases);
+        for (PromptVersion pv : promptList) {
+            evaluate(pv.name(), msg -> llmClassify(pv, msg), cases);
+        }
+
+
+    }
+
+    private static void start(List<TestCase> cases) {
+        for (PromptVersion pv : promptList) {
+            System.out.println("=== " + pv.name() + " ===");
+            int correct = 0;
+            for (TestCase tc : cases) {
+                boolean ok;
+                String actualText;
+                try {
+                    String userMessage = pv.wrapInTag() ? "<mesaj>" + tc.message() + "</mesaj>" : tc.message();
+                    String raw = classifyRaw(userMessage, pv.systemPrompt(), pv.structured());
+                    Category actual = pv.structured()
+                            ? MAPPER.readValue(raw, Classification.class).category()
+                            : toCategory(raw);
+                    ok = actual == tc.expected();
+                    actualText = actual.name();
+                } catch (Exception e) {
+                    // Tek bir mesajın hatası tüm evaluation'ı durdurmaz: başarısız sayılır, devam edilir.
+                    ok = false;
+                    actualText = "HATA: " + e.getMessage();
+                }
+                if (ok) correct++;
+                System.out.printf("%s | beklenen=%-7s | gelen=%-7s | %s%n",
+                        ok ? "✓" : "✗", tc.expected(), actualText, tc.message());
+            }
+            System.out.printf("%nDoğru: %d / %d%n", correct, cases.size());
+        }
+    }
+
+    static void evaluate(String name, Function<String, Category> classifier, List<TestCase> cases) {
+        System.out.println("=== " + name + " ===");
         int correct = 0;
         for (TestCase tc : cases) {
             boolean ok;
             String actualText;
             try {
-                String userMessage = pv.wrapInTag() ? "<mesaj>" + tc.message() + "</mesaj>" : tc.message();
-                String raw = classifyRaw(userMessage, pv.systemPrompt(), pv.structured());
-                Category actual = pv.structured()
-                        ? MAPPER.readValue(raw, Classification.class).category()
-                        : toCategory(raw);
+                Category actual = classifier.apply(tc.message());
                 ok = actual == tc.expected();
                 actualText = actual.name();
             } catch (Exception e) {
-                // Tek bir mesajın hatası tüm evaluation'ı durdurmaz: başarısız sayılır, devam edilir.
                 ok = false;
                 actualText = "HATA: " + e.getMessage();
             }
@@ -121,6 +168,16 @@ public class Main {
         System.out.printf("%nDoğru: %d / %d%n", correct, cases.size());
     }
 
+    static Category llmClassify(PromptVersion pv, String message) {
+        try {
+            String userMessage = pv.wrapInTag() ? "<mesaj>" + message + "</mesaj>" : message;
+            String raw = classifyRaw(userMessage, pv.systemPrompt(), pv.structured());
+            return pv.structured()
+                    ? MAPPER.readValue(raw, Classification.class).category()
+                    : toCategory(raw);
+        } catch (Exception e) {
+            throw new RuntimeException(e.getMessage(), e);
+        }
     }
 
     /** Modele gönderir, ham content'i döndürür. HTTP hatası veya eksik content'te exception fırlatır. */
