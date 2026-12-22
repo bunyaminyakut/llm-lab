@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public class Main {
 
@@ -52,7 +53,8 @@ public class Main {
         Yanıt olarak yalnızca kategori adını ver: FINANCE, ACCOUNT veya OTHER.
         """;
     static final List<PromptVersion> promptList = List.of(
-            new PromptVersion("v4", SYSTEM_PROMPT2, true));
+            new PromptVersion("v4", SYSTEM_PROMPT2, true, false),
+            new PromptVersion("v4+schema", SYSTEM_PROMPT2, true, true));
     // Bir kez oluşturulur, her çağrıda tekrar kullanılır (ikisi de thread-safe).
     static final HttpClient CLIENT = HttpClient.newHttpClient();
     static final JsonMapper MAPPER = JsonMapper.builder().build();
@@ -61,11 +63,21 @@ public class Main {
 
     // İstek ve yanıttaki mesaj aynı yapıda: {role, content}
     record ChatMessage(String role, String content) {}
-    record ChatRequest(String model, boolean stream, List<ChatMessage> messages) {}
-    record ChatResponse(ChatMessage message) {}
+    record ChatRequest(String model, boolean stream, List<ChatMessage> messages, Object format) {}
+    record Classification(Category category) {}    record ChatResponse(ChatMessage message) {}
 
     record TestCase(String message, Category expected) {}
-    record PromptVersion(String name, String systemPrompt, boolean wrapInTag) {}
+    record PromptVersion(String name, String systemPrompt, boolean wrapInTag, boolean structured) {}
+
+    static final Map<String, Object> CATEGORY_SCHEMA = Map.of(
+            "type", "object",
+            "properties", Map.of(
+                    "category", Map.of(
+                            "type", "string",
+                            "enum", List.of("FINANCE", "ACCOUNT", "OTHER"))),
+            "required", List.of("category"));
+
+
 
     public static void main(String[] args) {
         List<TestCase> cases = List.of(
@@ -91,7 +103,10 @@ public class Main {
             String actualText;
             try {
                 String userMessage = pv.wrapInTag() ? "<mesaj>" + tc.message() + "</mesaj>" : tc.message();
-                Category actual = toCategory(classifyRaw(userMessage, pv.systemPrompt()));
+                String raw = classifyRaw(userMessage, pv.systemPrompt(), pv.structured());
+                Category actual = pv.structured()
+                        ? MAPPER.readValue(raw, Classification.class).category()
+                        : toCategory(raw);
                 ok = actual == tc.expected();
                 actualText = actual.name();
             } catch (Exception e) {
@@ -109,12 +124,12 @@ public class Main {
     }
 
     /** Modele gönderir, ham content'i döndürür. HTTP hatası veya eksik content'te exception fırlatır. */
-    static String classifyRaw(String userMessage, String prompt) throws Exception {
+    static String classifyRaw(String userMessage, String prompt, boolean structured) throws Exception {
         String body = MAPPER.writeValueAsString(new ChatRequest(
                 MODEL,
                 false,
                 List.of(new ChatMessage("system", prompt),
-                        new ChatMessage("user", userMessage))));
+                        new ChatMessage("user", userMessage)),structured ? CATEGORY_SCHEMA : null));
 
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(URL))

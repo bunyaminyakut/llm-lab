@@ -48,3 +48,17 @@ Değişiklikler (v3'e göre): kategori tanımları LABELING.md'den (bakiye/işle
 - Hâlâ yanlış: "FINANACE" → FINANCE (kategori adına benzeyen kelime), çok konulu "giriş… paralarım yok" → ACCOUNT (kural ve örnek yetmedi).
 - Uyarılar: Prompt bu 13 mesajdaki hatalar bilinerek değiştirildi; skor yeni mesajlarla doğrulanmalı. Üç değişiklik birlikte yapıldı; hangisinin hangi düzelmeyi sağladığı ayrıştırılmadı.
 - Prompt iterasyonu burada kapatıldı.
+
+## 22 Aralık 2026 — Structured output
+
+Değişiklik: v4 prompt'u aynen; Ollama `format` parametresiyle JSON şeması ({"category": enum FINANCE/ACCOUNT/OTHER}, zorunlu). Yanıt Jackson ile Classification record'una eşleniyor.
+
+| Prompt | Skor |
+|---|---|
+| v4 (düz metin) | 11/13 |
+| v4 + schema | 12/13 (tahmin: 11) |
+
+- 13 mesajın hepsinde geçerli JSON döndü; prompt "yalnızca kategori adını ver" demesine rağmen şema kazandı (constrained decoding).
+- Düzelen: "FINANACE" → OTHER (şemasız FINANCE idi). Hipotez: JSON alanı doldurma bağlamı, kategori adına benzeyen kelimeyi kopyalama eğilimini zayıflatıyor. Tek mesaj; doğrulanmadı.
+- Hâlâ yanlış: çok konulu "giriş… paralarım yok" → ACCOUNT.
+- Ders: Çıktı biçimi davranışı etkileyen bir değişken; biçim değişikliği de ölçülmeli.
